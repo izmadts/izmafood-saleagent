@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show SocketException;
+import 'dart:io' show HandshakeException, SocketException;
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
@@ -45,7 +45,13 @@ class ApiClient {
   /// anywhere (expired/revoked token, or account deactivated mid-session).
   void Function()? onUnauthorized;
 
-  static String get baseUrl => 'https://ws.izmafood.com/api/v1/agent';
+  /// Production by default. For testing against a local backend, build with
+  /// `--dart-define=API_BASE_URL=http://<pc-lan-ip>:8000/api/v1/agent` - so
+  /// end-to-end tests never have to touch live data.
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://ws.izmafood.com/api/v1/agent',
+  );
 
   // The Android Keystore-backed encryption key flutter_secure_storage
   // relies on can become invalid on its own (device restore to new
@@ -146,7 +152,11 @@ class ApiClient {
     List<http.MultipartFile> files = const [],
     bool auth = true,
   }) {
-    return _send(() async {
+    // Uploading three ID photos over a weak mobile connection routinely takes
+    // well over the 30s a normal JSON call gets - timing out here left the
+    // server having ALREADY created the account while the app reported a
+    // failure, so the agent's retry then failed with "email already taken".
+    return _send(timeout: const Duration(minutes: 3), () async {
       final request = http.MultipartRequest('POST', _uri(path));
       final headers = await _headers(auth: auth);
       headers.remove('Content-Type');
@@ -158,16 +168,25 @@ class ApiClient {
     });
   }
 
-  Future<ApiResult> _send(Future<http.Response> Function() request) async {
+  Future<ApiResult> _send(
+    Future<http.Response> Function() request, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
     http.Response res;
     try {
-      res = await request().timeout(const Duration(seconds: 20));
+      res = await request().timeout(timeout);
     } on TimeoutException {
-      throw ApiException(0, 'Request timed out. Check your connection and try again.');
+      throw ApiException(0, 'The request took too long. Check your internet connection and try again.');
     } on SocketException {
-      throw ApiException(0, 'Could not reach the server. Is it running and reachable?');
+      throw ApiException(0, 'Could not reach the server. Please check your internet connection and try again.');
+    } on HandshakeException {
+      // Almost always a wrong date/time on the phone (the secure connection's
+      // certificate then looks expired or not-yet-valid).
+      throw ApiException(0, 'Secure connection failed. Please check that your phone\'s date and time are correct, then try again.');
+    } on http.ClientException {
+      throw ApiException(0, 'The connection was interrupted. Please check your internet and try again.');
     } catch (e) {
-      throw ApiException(0, 'Network error: $e');
+      throw ApiException(0, 'Something went wrong while contacting the server. Please try again.');
     }
     return _handle(res);
   }
@@ -206,7 +225,15 @@ class ApiClient {
       );
     }
 
-    final message = (body['message'] as String?) ?? _defaultMessageFor(res.statusCode);
+    var message = (body['message'] as String?) ?? _defaultMessageFor(res.statusCode);
+
+    // A bare "Validation failed" tells the user nothing - surface what
+    // actually failed (e.g. "The email has already been taken.").
+    if (errors != null && errors.isNotEmpty) {
+      final details = errors.values.expand((list) => list).toSet().toList();
+      message = details.length == 1 ? details.first : details.map((e) => '• $e').join('\n');
+    }
+
     throw ApiException(res.statusCode, message, errors: errors);
   }
 
@@ -220,8 +247,14 @@ class ApiClient {
         return 'Not found.';
       case 422:
         return 'Please check the form and try again.';
+      case 413:
+        return 'The files you are uploading are too large for the server. Please use smaller photos.';
       case 429:
-        return 'Too many attempts. Please wait a moment and try again.';
+        return 'Too many attempts. Please wait a minute and try again.';
+      case 502:
+      case 503:
+      case 504:
+        return 'The server is temporarily unavailable. Please try again in a few minutes.';
       default:
         return 'Something went wrong (HTTP $statusCode). Please try again.';
     }

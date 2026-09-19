@@ -7,17 +7,42 @@ import '../providers/notification_provider.dart';
 /// approved/active agent) shown in the AppBar of every main screen. Tapping
 /// the bell opens the notification history; tapping the avatar opens the
 /// agent's own profile.
+/// An icon button for the blue app bar: a soft white circle behind a solid
+/// white icon, so the action reads as a button and never fades into the bar.
+Widget topBarIconButton({
+  required IconData icon,
+  required VoidCallback? onPressed,
+  String? tooltip,
+  Widget? iconWidget,
+}) {
+  return Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      style: IconButton.styleFrom(
+        backgroundColor: Colors.white.withValues(alpha: 0.18),
+        foregroundColor: Colors.white,
+      ),
+      icon: iconWidget ?? Icon(icon, size: 24),
+    ),
+  );
+}
+
 List<Widget> agentTopBarActions(BuildContext context, {required Agent? agent}) {
   final unreadCount = context.watch<NotificationProvider>().unreadCount;
 
   return [
-    IconButton(
+    topBarIconButton(
+      icon: Icons.notifications,
       tooltip: 'Notifications',
       onPressed: () => Navigator.pushNamed(context, '/notifications'),
-      icon: Badge(
+      iconWidget: Badge(
         label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
         isLabelVisible: unreadCount > 0,
-        child: const Icon(Icons.notifications_outlined),
+        backgroundColor: Colors.red.shade600,
+        textColor: Colors.white,
+        child: const Icon(Icons.notifications, size: 24),
       ),
     ),
     Padding(

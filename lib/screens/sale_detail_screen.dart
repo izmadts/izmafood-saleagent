@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/sale_model.dart';
 import '../providers/sale_provider.dart';
+import '../providers/payment_provider.dart';
 import '../utils/formatters.dart';
+import '../utils/labels.dart';
+import '../widgets/add_payment_sheet.dart';
 import '../widgets/state_views.dart';
 import '../widgets/status_badge.dart';
 import '../providers/locale_provider.dart';
@@ -24,101 +28,14 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
     });
   }
 
-  Future<void> _showAddPaymentDialog(SaleProvider saleProvider) async {
-    final loc = context.read<LocaleProvider>();
-    final sale = saleProvider.currentSale;
-    if (sale == null) return;
-
-    final amountController = TextEditingController(text: sale.dueAmount.toString());
-    final referenceController = TextEditingController();
-    String paymentMethod = 'cash';
-    DateTime paymentDate = DateTime.now();
-    String? dialogError;
-
-    await showDialog(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          title: Text(loc.t('sale_detail_add_payment_title')),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('${loc.t('sale_detail_due_amount_label')}: ${formatCurrency(sale.dueAmount)}', style: const TextStyle(color: Colors.grey)),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: amountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: loc.t('sale_detail_amount_label'), border: const OutlineInputBorder()),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: paymentMethod,
-                  decoration: InputDecoration(labelText: loc.t('sale_detail_payment_method_label'), border: const OutlineInputBorder()),
-                  items: [
-                    DropdownMenuItem(value: 'cash', child: Text(loc.t('create_sale_cash'))),
-                    DropdownMenuItem(value: 'bank_transfer', child: Text(loc.t('sale_detail_bank_transfer'))),
-                    DropdownMenuItem(value: 'cheque', child: Text(loc.t('sale_detail_cheque'))),
-                    DropdownMenuItem(value: 'credit_card', child: Text(loc.t('sale_detail_credit_card'))),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setDialogState(() => paymentMethod = v);
-                  },
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: dialogContext,
-                      initialDate: paymentDate,
-                      firstDate: DateTime(2020),
-                      lastDate: DateTime.now(),
-                    );
-                    if (picked != null) setDialogState(() => paymentDate = picked);
-                  },
-                  icon: const Icon(Icons.calendar_today, size: 16),
-                  label: Text(apiDate(paymentDate)),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: referenceController,
-                  decoration: InputDecoration(labelText: loc.t('sale_detail_reference_no_label'), border: const OutlineInputBorder()),
-                ),
-                if (dialogError != null) ...[
-                  const SizedBox(height: 8),
-                  Text(dialogError!, style: const TextStyle(color: Colors.red, fontSize: 12)),
-                ],
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(loc.t('common_cancel'))),
-            ElevatedButton(
-              onPressed: () async {
-                final amount = double.tryParse(amountController.text) ?? 0;
-                if (amount <= 0 || amount > sale.dueAmount) {
-                  setDialogState(() => dialogError = loc.t('sale_detail_invalid_amount_error').replaceAll('{max}', sale.dueAmount.toString()));
-                  return;
-                }
-                final success = await saleProvider.addPayment(
-                  saleId: sale.id,
-                  amount: amount,
-                  paymentDate: paymentDate,
-                  paymentMethod: paymentMethod,
-                  referenceNo: referenceController.text.trim(),
-                );
-                if (success && dialogContext.mounted) {
-                  Navigator.pop(dialogContext);
-                } else {
-                  setDialogState(() => dialogError = saleProvider.formError);
-                }
-              },
-              child: Text(loc.t('common_save')),
-            ),
-          ],
-        ),
-      ),
-    );
+  Future<void> _addPayment(SaleProvider saleProvider, Sale sale) async {
+    final submitted = await showAddPaymentSheet(context, sale: sale);
+    if (submitted && mounted) {
+      // Balances on this invoice changed - reload it (and the Payments
+      // screen's lists, which the submit already refreshed in the background).
+      saleProvider.getSaleDetail(sale.id);
+      context.read<PaymentProvider>().refreshAll();
+    }
   }
 
   Future<void> _confirmDelete(SaleProvider saleProvider, int saleId) async {
@@ -152,6 +69,10 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
     }
   }
 
+  void _openInvoice(Sale sale) {
+    Navigator.pushNamed(context, '/invoice', arguments: sale.id);
+  }
+
   @override
   Widget build(BuildContext context) {
     final saleProvider = context.watch<SaleProvider>();
@@ -162,6 +83,12 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
       appBar: AppBar(
         title: Text(loc.t('sale_detail_title')),
         actions: [
+          if (sale != null && sale.status != 'cancelled')
+            IconButton(
+              tooltip: loc.t('invoice_pdf_button'),
+              icon: const Icon(Icons.picture_as_pdf),
+              onPressed: () => _openInvoice(sale),
+            ),
           if (sale != null && sale.isEditable) ...[
             IconButton(
               icon: const Icon(Icons.edit),
@@ -178,11 +105,11 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
           ],
         ],
       ),
-      floatingActionButton: (sale != null && sale.dueAmount > 0)
+      floatingActionButton: (sale != null && sale.canReceivePayment)
           ? FloatingActionButton.extended(
-              onPressed: () => _showAddPaymentDialog(saleProvider),
+              onPressed: () => _addPayment(saleProvider, sale),
               icon: const Icon(Icons.payments),
-              label: Text(loc.t('sale_detail_add_payment_title')),
+              label: Text(loc.t('add_payment_title')),
             )
           : null,
       body: saleProvider.isLoadingDetail
@@ -197,7 +124,7 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.fromLTRB(16, 16, 16, sale.canReceivePayment ? 88 : 16), // clear of the payment FAB
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -208,12 +135,18 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      Text(
-                                        '${loc.t('sale_detail_invoice_prefix')}: ${sale.invoiceNo}',
-                                        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                      // Expanded: on a phone with a larger font
+                                      // the long invoice number ran into the
+                                      // status badge ("RIGHT OVERFLOWED BY
+                                      // 26 PIXELS").
+                                      Expanded(
+                                        child: Text(
+                                          '${loc.t('sale_detail_invoice_prefix')}: ${sale.invoiceNo}',
+                                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                                        ),
                                       ),
+                                      const SizedBox(width: 8),
                                       StatusBadge(status: sale.status, label: sale.statusLabel),
                                     ],
                                   ),
@@ -245,15 +178,28 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                                     children: [
                                       Text(item.productName, style: const TextStyle(fontWeight: FontWeight.bold)),
                                       const SizedBox(height: 8),
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                      // Wrap, not Row: three values side by
+                                      // side overflow on a narrow phone or a
+                                      // large font; Wrap drops one to the next
+                                      // line instead.
+                                      Wrap(
+                                        spacing: 16,
+                                        runSpacing: 4,
                                         children: [
-                                          Text('${loc.t('create_sale_quantity_label')}: ${item.quantity}'),
-                                          Text('${loc.t('sale_detail_price_prefix')}: ${formatCurrency(item.unitPrice)}'),
-                                          Text('${loc.t('sale_detail_total_prefix')}: ${formatCurrency(item.totalPrice)}',
+                                          Text('${loc.t('create_sale_quantity_label')}: ${plainAmount(item.quantity)}'),
+                                          Text('${loc.t('sale_detail_price_prefix')}: ${formatMoney(item.unitPrice)}'),
+                                          Text('${loc.t('sale_detail_total_prefix')}: ${formatMoney(item.totalPrice)}',
                                               style: const TextStyle(fontWeight: FontWeight.bold)),
                                         ],
                                       ),
+                                      // Reference price the trade quotes in.
+                                      if (item.munRate != null) ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          '${loc.t('sale_detail_mun_rate')}: ${formatMoney(item.munRate!)}',
+                                          style: TextStyle(fontSize: 12.5, color: Colors.grey.shade700),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -290,8 +236,8 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                                       isRejected ? Icons.cancel : (isPending ? Icons.hourglass_top : Icons.receipt_long),
                                       color: isRejected ? Colors.red : (isPending ? Colors.orange : Colors.green),
                                     ),
-                                    title: Text(formatCurrency(payment.amount)),
-                                    subtitle: Text('${formatDate(payment.paymentDate)} • ${payment.paymentMethod}'),
+                                    title: Text(formatMoney(payment.amount)),
+                                    subtitle: Text('${formatDate(payment.paymentDate)} • ${paymentMethodLabel(loc, payment.paymentMethod)}'),
                                     trailing: isPending
                                         ? Chip(label: Text(loc.t('sale_detail_pending_approval_chip'), style: const TextStyle(fontSize: 11)), backgroundColor: const Color(0x1FFF9800))
                                         : isRejected
@@ -315,9 +261,11 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                                   _summaryRow(loc.t('create_sale_tax_label'), formatCurrency(sale.tax)),
                                   _summaryRow(loc.t('sale_detail_shipping'), formatCurrency(sale.shippingCost)),
                                   const Divider(),
-                                  _summaryRow(loc.t('sale_detail_total_amount'), formatCurrency(sale.totalAmount), bold: true),
-                                  _summaryRow(loc.t('sale_detail_paid_amount'), formatCurrency(sale.paidAmount)),
-                                  _summaryRow(loc.t('sale_detail_due'), formatCurrency(sale.dueAmount),
+                                  _summaryRow(loc.t('sale_detail_total_amount'), formatMoney(sale.totalAmount), bold: true),
+                                  _summaryRow(loc.t('sale_detail_paid_amount'), formatMoney(sale.paidAmount)),
+                                  if (sale.pendingPaymentsTotal > 0)
+                                    _summaryRow(loc.t('payments_pending_short'), formatMoney(sale.pendingPaymentsTotal), color: Colors.orange.shade800),
+                                  _summaryRow(loc.t('sale_detail_due'), formatMoney(sale.dueAmount),
                                       color: sale.dueAmount > 0 ? Colors.red : Colors.green),
                                   const Divider(),
                                   _summaryRow(loc.t('sale_detail_commission'), formatCurrency(sale.commissionAmount)),
@@ -325,6 +273,19 @@ class _SaleDetailScreenState extends State<SaleDetailScreen> {
                               ),
                             ),
                           ),
+
+                          if (sale.status != 'cancelled') ...[
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: OutlinedButton.icon(
+                                onPressed: () => _openInvoice(sale),
+                                icon: const Icon(Icons.picture_as_pdf),
+                                label: Text(loc.t('invoice_pdf_button'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 80),
                         ],
                       ),

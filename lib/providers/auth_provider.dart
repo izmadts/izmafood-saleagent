@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/agent_model.dart';
 import '../navigation.dart';
+import '../services/api_client.dart' show ApiException;
 import '../services/api_service.dart';
 import '../services/fcm_service.dart';
 import 'notification_provider.dart';
@@ -15,6 +16,16 @@ class AuthProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isCheckingSession = true;
   String? _error;
+
+  // Details of the last failed register() call, so the sign-up form can jump
+  // to the step that has the problem and explain it.
+  Map<String, List<String>>? _registerFieldErrors;
+  int? _registerErrorStatus;
+  Map<String, List<String>>? get registerFieldErrors => _registerFieldErrors;
+
+  /// HTTP status of the last failed registration (0 = the request never got
+  /// a response: timeout / no connection).
+  int? get registerErrorStatus => _registerErrorStatus;
 
   Agent? get agent => _agent;
   bool get isLoading => _isLoading;
@@ -67,7 +78,7 @@ class AuthProvider extends ChangeNotifier {
       NotificationProvider.instance?.refreshUnreadCount();
       return true;
     } catch (e) {
-      _error = e.toString();
+      _error = e is ApiException ? e.message : 'Could not log in. Please check your internet connection and try again.';
       return false;
     } finally {
       _isLoading = false;
@@ -85,6 +96,9 @@ class AuthProvider extends ChangeNotifier {
     _error = null;
     notifyListeners();
 
+    _registerFieldErrors = null;
+    _registerErrorStatus = null;
+
     try {
       await _apiService.registerAgent(
         fields: fields,
@@ -93,8 +107,16 @@ class AuthProvider extends ChangeNotifier {
         personalPhoto: personalPhoto,
       );
       return true;
+    } on ApiException catch (e) {
+      _error = e.message;
+      _registerFieldErrors = e.errors;
+      _registerErrorStatus = e.statusCode;
+      return false;
     } catch (e) {
-      _error = e.toString();
+      // Never surface a raw exception string (e.g. "type 'Null' is not a
+      // subtype...") to an agent registering for the first time.
+      _error = 'Something went wrong while sending your application. Please try again.';
+      _registerErrorStatus = 0;
       return false;
     } finally {
       _isLoading = false;

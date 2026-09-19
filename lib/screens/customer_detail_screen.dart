@@ -180,6 +180,7 @@ class _CustomerDetailScreenState extends State<CustomerDetailScreen> {
                                 final sale = customer.recentSales[index];
                                 return Card(
                                   child: ListTile(
+                                    isThreeLine: true, // room for the price + status badge column
                                     title: Text(sale.invoiceNo),
                                     subtitle: Text(formatDate(sale.saleDate)),
                                     trailing: Column(

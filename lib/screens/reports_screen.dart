@@ -163,6 +163,7 @@ class _SalesReportTab extends StatelessWidget {
           else
             ...provider.salesReport.map((sale) => Card(
                   child: ListTile(
+                    isThreeLine: true, // room for the price + status badge column
                     title: Text(sale.invoiceNo),
                     subtitle: Text('${sale.customer?.name ?? '-'} • ${formatDate(sale.saleDate)}'),
                     trailing: Column(

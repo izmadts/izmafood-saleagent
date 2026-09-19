@@ -161,14 +161,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
     );
     if (source == null) return;
 
-    final XFile? picked = await _picker.pickImage(
-      source: source,
-      imageQuality: 82,
-      maxWidth: 1600,
-    );
+    // Unguarded, a denied camera permission, a phone with no camera app, or
+    // the picker being killed by the OS on a low-memory device threw here and
+    // the agent saw the tile simply do nothing.
+    XFile? picked;
+    try {
+      picked = await _picker.pickImage(
+        source: source,
+        imageQuality: 82,
+        maxWidth: 1600,
+      );
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      final denied = e.code == 'camera_access_denied' || e.code == 'photo_access_denied';
+      _showSnack(denied ? loc.t('register_camera_denied') : loc.t('register_picker_failed'));
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack(loc.t('register_picker_failed'));
+      return;
+    }
     if (picked == null) return;
 
-    final bytes = await picked.readAsBytes();
+    final Uint8List bytes;
+    try {
+      bytes = await picked.readAsBytes();
+    } catch (_) {
+      if (!mounted) return;
+      _showSnack(loc.t('register_picker_failed'));
+      return;
+    }
     if (bytes.lengthInBytes > 2 * 1024 * 1024) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -248,10 +270,95 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (success) {
       _showSuccessDialog();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(authProvider.error ?? loc.t('register_submit_failed'))),
-      );
+      _handleSubmitFailure(authProvider, loc);
     }
+  }
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message), duration: const Duration(seconds: 6)));
+  }
+
+  /// Which wizard step a server-side field error belongs to.
+  int _stepOfField(String field) {
+    if (field == 'cnic_front_image' || field == 'cnic_back_image' || field == 'personal_photo') return 1;
+    if (field.startsWith('payout_') || field.startsWith('reference_')) return 2;
+    if (field == 'password' || field == 'password_confirmation' || field == 'policy_accepted') return 3;
+    return 0;
+  }
+
+  /// Explains what went wrong in plain words and jumps back to the step
+  /// that needs fixing. Previously a rejected application only ever showed
+  /// a generic "Validation failed" snackbar - the agent couldn't tell that,
+  /// say, their email or CNIC was already registered.
+  void _handleSubmitFailure(AuthProvider authProvider, LocaleProvider loc) {
+    final errors = authProvider.registerFieldErrors;
+    final status = authProvider.registerErrorStatus;
+    final lines = <String>[];
+    var step = _step;
+
+    if (errors != null && errors.isNotEmpty) {
+      var earliest = 3;
+      errors.forEach((field, messages) {
+        final fieldStep = _stepOfField(field);
+        if (fieldStep < earliest) earliest = fieldStep;
+        final taken = messages.any((m) => m.toLowerCase().contains('already been taken'));
+        if (taken && field == 'email') {
+          lines.add(loc.t('register_email_taken'));
+        } else if (taken && field == 'cnic') {
+          lines.add(loc.t('register_cnic_taken'));
+        } else {
+          lines.addAll(messages);
+        }
+      });
+      step = earliest;
+    } else {
+      lines.add(authProvider.error ?? loc.t('register_submit_failed'));
+    }
+
+    if (step != _step) setState(() => _step = step);
+
+    // No response at all (timeout / dropped connection): the server may
+    // still have created the account before the connection died.
+    final maybeReceived = status == 0;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: Icon(Icons.error_outline, color: Colors.red.shade700, size: 44),
+        title: Text(loc.t('register_error_dialog_title'), textAlign: TextAlign.center),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (errors != null && errors.isNotEmpty) ...[
+                Text(loc.t('register_error_fix_hint'), style: const TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+              ],
+              for (final line in lines)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(lines.length > 1 && !line.startsWith('•') ? '• $line' : line),
+                ),
+              if (maybeReceived) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.amber.shade200)),
+                  child: Text(loc.t('register_may_have_succeeded'), style: TextStyle(fontSize: 12.5, color: Colors.amber.shade900)),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          ElevatedButton(onPressed: () => Navigator.pop(dialogContext), child: Text(loc.t('common_ok'))),
+        ],
+      ),
+    );
   }
 
   void _showSuccessDialog() {
@@ -327,27 +434,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
         color: Theme.of(context).scaffoldBackgroundColor,
         boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, -2))],
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: isLoading ? null : _back,
-              child: Text(_step == 0 ? loc.t('common_cancel') : loc.t('register_back_button')),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            flex: 2,
-            child: ElevatedButton(
-              onPressed: isLoading ? null : _next,
-              child: isLoading
-                  ? const SizedBox(
-                      height: 20,
-                      width: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : Text(_step == 3 ? loc.t('register_submit_button') : loc.t('register_next_button')),
-            ),
+          // Uploading three ID photos can take a while on a weak connection -
+          // say so, instead of leaving a silent spinner the agent might
+          // back out of (or retry on top of).
+          if (isLoading) ...[
+            const LinearProgressIndicator(),
+            const SizedBox(height: 8),
+            Text(loc.t('register_uploading'), textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+            const SizedBox(height: 12),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: isLoading ? null : _back,
+                  child: Text(_step == 0 ? loc.t('common_cancel') : loc.t('register_back_button')),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: isLoading ? null : _next,
+                  child: isLoading
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(_step == 3 ? loc.t('register_submit_button') : loc.t('register_next_button')),
+                ),
+              ),
+            ],
           ),
         ],
       ),

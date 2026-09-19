@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+3
+version: 1.1.0+4
 
 environment:
   sdk: ^3.12.1
@@ -58,6 +58,15 @@ dependencies:
   # ourselves in that case, matching what the OS already does automatically
   # for background/terminated messages.
   flutter_local_notifications: ^18.0.1
+
+  # Invoice PDF: `pdf` builds the document (Urdu product names via a bundled
+  # Noto Naskh Arabic font, see assets/fonts), `printing` provides the
+  # preview screen + system share sheet (WhatsApp etc.) + print, and
+  # `flutter_file_dialog` saves it to a location the agent picks (Android
+  # Storage Access Framework - no storage permission needed).
+  pdf: ^3.11.1
+  printing: ^5.13.4
+  flutter_file_dialog: ^3.0.2
 
 dev_dependencies:
   flutter_test:
@@ -113,6 +122,12 @@ flutter:
     - assets/app_icon.png
     - assets/logo.png
     - assets/logo-white.png
+    # Only used to embed glyphs in the generated invoice PDF (a PDF has to
+    # carry its own fonts) - the app UI itself still uses the system font.
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/NotoSans-Bold.ttf
+    - assets/fonts/NotoNaskhArabic-Regular.ttf
+    - assets/fonts/NotoNaskhArabic-Bold.ttf
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

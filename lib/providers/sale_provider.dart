@@ -280,9 +280,39 @@ class SaleProvider extends ChangeNotifier {
 
   double get itemsSubtotal => _saleItems.fold(0, (sum, item) => sum + item.computedTotal);
 
-  double get estimatedTotal {
-    final discountAmount = _discountType == 'percentage' ? itemsSubtotal * (_discount / 100) : _discount;
-    return itemsSubtotal - discountAmount + _tax + _shippingCost;
+  double get discountAmount => _discountType == 'percentage' ? itemsSubtotal * (_discount / 100) : _discount;
+
+  double get estimatedTotal => itemsSubtotal - discountAmount + _tax + _shippingCost;
+
+  static double _cents(double v) => (v * 100).round() / 100;
+
+  /// The invoice total rounded DOWN to the paisa - what "Full Amount" fills
+  /// in. Rounding up could land a hair over the real total (e.g. 1234.5678 ->
+  /// 1234.57), which the server rejects as over-collection.
+  double get fullAmount => (estimatedTotal * 100).floor() / 100;
+
+  /// True if the discount alone makes the invoice worthless (more than 100%,
+  /// or a fixed amount larger than the goods).
+  String? get discountProblem {
+    if (itemsSubtotal <= 0) return null;
+    if (_discountType == 'percentage' && _discount > 100) return 'percentage';
+    if (_discountType != 'percentage' && _discount > itemsSubtotal + 0.005) return 'amount';
+    return null;
+  }
+
+  /// Why the amount received can't be accepted for the invoice as it stands,
+  /// or null when it's fine. Mirrors the server's rules (Api\Agent\
+  /// SaleController::storeSale) so the agent is told immediately, and the
+  /// same check re-runs whenever items/discount/tax change the total.
+  /// 'over'      - more than the invoice total (never allowed).
+  /// 'cash_full' - a cash sale must be paid in full or not at all.
+  String? get amountReceivedProblem {
+    if (isEditing || _amountReceived <= 0) return null;
+    final total = _cents(estimatedTotal);
+    final received = _cents(_amountReceived);
+    if (received > total + 1e-9) return 'over';
+    if (_paymentTerm == 'cash' && (received - total).abs() > 0.01) return 'cash_full';
+    return null;
   }
 
   Future<bool> submitSale() async {
@@ -293,6 +323,13 @@ class SaleProvider extends ChangeNotifier {
     }
     if (_saleItems.isEmpty) {
       _formError = 'Please add at least one product.';
+      notifyListeners();
+      return false;
+    }
+    // Belt and braces - the screen already alerts before calling this, but
+    // an over-collected or non-positive invoice must never be sent.
+    if (amountReceivedProblem != null || discountProblem != null || estimatedTotal <= 0) {
+      _formError = 'Please correct the amounts before saving.';
       notifyListeners();
       return false;
     }

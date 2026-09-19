@@ -6,6 +6,8 @@ import '../models/agent_model.dart';
 import '../models/app_notification_model.dart';
 import '../models/auth_result_model.dart';
 import '../models/commission_model.dart';
+import '../models/company_model.dart';
+import '../models/payment_model.dart';
 import '../models/customer_model.dart';
 import '../models/dashboard_model.dart';
 import '../models/golden_club_model.dart';
@@ -199,17 +201,46 @@ class ApiService {
     String? status,
     String? fromDate,
     String? toDate,
+    String? search,
+    bool hasDueOnly = false,
   }) async {
     final res = await _client.get('/sales', query: {
       'page': page,
       'status': ?status,
       'from_date': ?fromDate,
       'to_date': ?toDate,
+      'search': ?search,
+      if (hasDueOnly) 'has_due': 1,
     });
     return Paginated(
       items: res.listData.map((e) => Sale.fromJson(e as Map<String, dynamic>)).toList(),
       meta: PageMeta.fromJson(res.meta),
     );
+  }
+
+  /// The agent's own payment history (every payment submitted against their
+  /// invoices, with pending/approved/rejected state) plus headline totals.
+  Future<({Paginated<PaymentRecord> page, PaymentSummary summary})> getPayments({
+    int page = 1,
+    String? status,
+    String? search,
+  }) async {
+    final res = await _client.get('/payments', query: {
+      'page': page,
+      'status': ?status,
+      'search': ?search,
+    });
+    final list = Paginated(
+      items: res.listData.map((e) => PaymentRecord.fromJson(e as Map<String, dynamic>)).toList(),
+      meta: PageMeta.fromJson(res.meta),
+    );
+    return (page: list, summary: PaymentSummary.fromJson(res.meta?['summary'] as Map<String, dynamic>?));
+  }
+
+  /// Business name/phone/address for the invoice letterhead.
+  Future<CompanyInfo> getCompany() async {
+    final res = await _client.get('/company');
+    return CompanyInfo.fromJson(res.mapData);
   }
 
   Future<Sale> getSaleDetail(int id) async {

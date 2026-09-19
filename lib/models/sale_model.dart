@@ -22,6 +22,9 @@ class SaleItem {
   final int id;
   final int productId;
   final String productName;
+
+  /// The product's unit as stored on the server ('kg' for the spice range).
+  final String? unit;
   final double quantity;
   final double unitPrice;
   final double discount;
@@ -32,6 +35,7 @@ class SaleItem {
     this.id = 0,
     required this.productId,
     this.productName = '',
+    this.unit,
     required this.quantity,
     required this.unitPrice,
     this.discount = 0,
@@ -39,11 +43,34 @@ class SaleItem {
     this.totalPrice = 0,
   });
 
+  /// Weight of one Mun (maund), the trade unit customers quote prices in.
+  static const double kgPerMun = 40;
+
+  /// The rate for 40 kg (1 Mun), for reference beside the per-kg rate - or
+  /// null when the item isn't sold by weight.
+  double? get munRate {
+    switch ((unit ?? '').trim().toLowerCase()) {
+      case 'kg':
+      case 'kgs':
+      case 'kilogram':
+      case 'kilograms':
+        return unitPrice * kgPerMun;
+      case 'g':
+      case 'gm':
+      case 'gram':
+      case 'grams':
+        return unitPrice * kgPerMun * 1000;
+      default:
+        return null;
+    }
+  }
+
   factory SaleItem.fromJson(Map<String, dynamic> json) {
     return SaleItem(
       id: asInt(json['id']),
       productId: asInt(json['product_id']),
       productName: asString(json['product_name']),
+      unit: json['product_unit']?.toString(),
       quantity: asDouble(json['quantity']),
       unitPrice: asDouble(json['unit_price']),
       discount: asDouble(json['discount']),
@@ -124,6 +151,15 @@ class Sale {
   final double commissionDueAmount;
   final double paidAmount;
   final double dueAmount;
+
+  /// Submitted by the agent but not yet approved by admin.
+  final double pendingPaymentsTotal;
+
+  /// What the agent may still submit against this invoice: what's owed minus
+  /// what's already waiting for approval (0 for cancelled/paid invoices).
+  /// Every payment input is capped at this so an invoice can never be
+  /// over-collected.
+  final double collectableAmount;
   final String? notes;
   final String? createdAt;
   final List<SaleItem> items;
@@ -149,6 +185,8 @@ class Sale {
     this.commissionDueAmount = 0,
     this.paidAmount = 0,
     this.dueAmount = 0,
+    this.pendingPaymentsTotal = 0,
+    this.collectableAmount = 0,
     this.notes,
     this.createdAt,
     this.items = const [],
@@ -157,13 +195,28 @@ class Sale {
 
   factory Sale.fromJson(Map<String, dynamic> json) {
     final customerJson = json['customer'];
+    final status = asString(json['status'], 'draft');
+    final dueAmount = asDouble(json['due_amount']);
+    final payments = (json['payments'] as List? ?? const [])
+        .map((e) => Payment.fromJson(e as Map<String, dynamic>))
+        .toList();
+
+    // Older servers don't send these two - derive them so the app still
+    // enforces the cap instead of silently allowing over-collection.
+    final pending = json.containsKey('pending_payments_total')
+        ? asDouble(json['pending_payments_total'])
+        : payments.where((p) => p.status == 'pending').fold<double>(0, (s, p) => s + p.amount);
+    final collectable = json.containsKey('collectable_amount')
+        ? asDouble(json['collectable_amount'])
+        : (status == 'cancelled' || status == 'paid' ? 0.0 : (dueAmount - pending).clamp(0.0, double.infinity));
+
     return Sale(
       id: asInt(json['id']),
       invoiceNo: asString(json['invoice_no']),
       customer: customerJson is Map<String, dynamic> ? SaleCustomerRef.fromJson(customerJson) : null,
       saleDate: asString(json['sale_date']),
       paymentTerm: asString(json['payment_term'], 'cash'),
-      status: asString(json['status'], 'draft'),
+      status: status,
       statusLabel: asString(json['status_label']),
       statusColor: asString(json['status_color']),
       subTotal: asDouble(json['sub_total']),
@@ -176,17 +229,20 @@ class Sale {
       commissionPaidAmount: asDouble(json['commission_paid_amount']),
       commissionDueAmount: asDouble(json['commission_due_amount']),
       paidAmount: asDouble(json['paid_amount']),
-      dueAmount: asDouble(json['due_amount']),
+      dueAmount: dueAmount,
+      pendingPaymentsTotal: pending,
+      collectableAmount: collectable,
       notes: json['notes']?.toString(),
       createdAt: json['created_at']?.toString(),
       items: (json['items'] as List? ?? const [])
           .map((e) => SaleItem.fromJson(e as Map<String, dynamic>))
           .toList(),
-      payments: (json['payments'] as List? ?? const [])
-          .map((e) => Payment.fromJson(e as Map<String, dynamic>))
-          .toList(),
+      payments: payments,
     );
   }
+
+  /// Whether the agent can still submit a payment against this invoice.
+  bool get canReceivePayment => collectableAmount > 0.009;
 
   // Only a still-pending draft can be edited/deleted by the agent - once
   // admin confirms (status moves to confirmed/partial/paid) or rejects

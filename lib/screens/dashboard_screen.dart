@@ -38,8 +38,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: Text(loc.t('drawer_dashboard')),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
+          topBarIconButton(
+            icon: Icons.refresh,
+            tooltip: 'Refresh',
             onPressed: () => dashboardProvider.refresh(),
           ),
           ...agentTopBarActions(context, agent: authProvider.agent),
@@ -171,6 +172,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     context.read<SaleProvider>().startNewSale();
                                     Navigator.pushNamed(context, '/create-sale');
                                   }),
+                                  _buildActionCard(context, loc.t('drawer_payments'), Icons.account_balance_wallet, Colors.red,
+                                      () => Navigator.pushNamed(context, '/payments')),
                                   _buildActionCard(context, loc.t('drawer_customers'), Icons.people, Colors.green,
                                       () => Navigator.pushNamed(context, '/customers')),
                                   _buildActionCard(context, loc.t('drawer_products'), Icons.inventory, Colors.orange,

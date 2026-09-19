@@ -131,6 +131,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                             onRefresh: () => customerProvider.refresh(),
                             child: ListView.builder(
                               controller: _scrollController,
+                              padding: const EdgeInsets.only(bottom: 88), // keep the last card clear of the FAB
                               itemCount: customerProvider.customers.length + (customerProvider.hasMore ? 1 : 0),
                               itemBuilder: (context, index) {
                                 if (index >= customerProvider.customers.length) {

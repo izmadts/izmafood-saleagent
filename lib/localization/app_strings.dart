@@ -97,6 +97,7 @@ class AppStrings {
     'create_sale_search_product_hint': {'ur': 'نام یا کوڈ لکھیں...', 'en': 'Type name or code...'},
     'create_sale_unit_price_label': {'ur': 'فی یونٹ قیمت', 'en': 'Unit Price'},
     'create_sale_valid_quantity_error': {'ur': 'درست مقدار درج کریں', 'en': 'Please enter a valid quantity'},
+    'create_sale_valid_price_error': {'ur': 'درست قیمت درج کریں', 'en': 'Please enter a valid unit price'},
 
     // ============ SALE DETAIL ============
     'sale_detail_title': {'ur': 'فروخت کی تفصیلات', 'en': 'Sale Details'},
@@ -131,6 +132,7 @@ class AppStrings {
     'sale_detail_rejected_chip': {'ur': 'مسترد', 'en': 'Rejected'},
     'sale_detail_subtotal': {'ur': 'ذیلی رقم', 'en': 'Sub Total'},
     'sale_detail_shipping': {'ur': 'شپنگ', 'en': 'Shipping'},
+    'sale_detail_mun_rate': {'ur': 'ایک من (40 کلو) کا ریٹ', 'en': '1 Mun (40 kg) rate'},
     'sale_detail_total_amount': {'ur': 'کل رقم', 'en': 'Total Amount'},
     'sale_detail_paid_amount': {'ur': 'ادا شدہ', 'en': 'Paid'},
     'sale_detail_due': {'ur': 'بقایا', 'en': 'Due'},
@@ -143,6 +145,95 @@ class AppStrings {
     'status_partial': {'ur': 'جزوی', 'en': 'Partial'},
     'status_paid': {'ur': 'ادا شدہ', 'en': 'Paid'},
     'status_cancelled': {'ur': 'منسوخ', 'en': 'Cancelled'},
+
+    // ============ NEW SALE - AMOUNT VALIDATION ============
+    'create_sale_alert_title': {'ur': 'رقم درست کریں', 'en': 'Please fix the amount'},
+    'common_ok': {'ur': 'ٹھیک ہے', 'en': 'OK'},
+    'picker_no_results': {'ur': 'کوئی نتیجہ نہیں ملا', 'en': 'No results found'},
+    'common_close': {'ur': 'بند کریں', 'en': 'Close'},
+    'create_sale_amount_over_error': {
+      'ur': 'وصول شدہ رقم انوائس کی کل رقم ({total}) سے زیادہ نہیں ہو سکتی۔',
+      'en': 'Amount received cannot be more than the invoice total ({total}).',
+    },
+    'create_sale_cash_must_be_full': {
+      'ur': 'نقد فروخت کی پوری رقم ({total}) وصول ہونی چاہیے۔ اگر گاہک بعد میں ادا کرے گا تو "ادھار" منتخب کریں۔',
+      'en': 'A cash sale must be paid in full ({total}). Choose "Credit" if the customer will pay later.',
+    },
+    'create_sale_remaining_on_credit': {
+      'ur': 'باقی ادھار: {due}',
+      'en': 'Balance left on credit: {due}',
+    },
+    'create_sale_select_customer_error': {'ur': 'براہ کرم پہلے کسٹمر منتخب کریں۔', 'en': 'Please select a customer first.'},
+    'create_sale_add_product_error': {'ur': 'کم از کم ایک مصنوع شامل کریں۔', 'en': 'Please add at least one product.'},
+    'create_sale_discount_too_big': {
+      'ur': 'ڈسکاؤنٹ انوائس کی رقم سے زیادہ ہے۔',
+      'en': 'The discount is larger than the invoice value.',
+    },
+    'create_sale_percentage_max': {'ur': 'ڈسکاؤنٹ 100% سے زیادہ نہیں ہو سکتا۔', 'en': 'Discount cannot be more than 100%.'},
+    'create_sale_total_zero': {
+      'ur': 'انوائس کی کل رقم صفر سے زیادہ ہونی چاہیے۔',
+      'en': 'The invoice total must be greater than zero.',
+    },
+
+    // ============ PAYMENTS (dedicated screen + receive-payment sheet) ============
+    'drawer_payments': {'ur': 'ادائیگیاں', 'en': 'Payments'},
+    'payments_title': {'ur': 'ادائیگیاں', 'en': 'Payments'},
+    'payments_tab_collect': {'ur': 'وصولی', 'en': 'Collect'},
+    'payments_tab_history': {'ur': 'ہسٹری', 'en': 'History'},
+    'payments_outstanding_label': {'ur': 'واجب الادا', 'en': 'Outstanding'},
+    'payments_pending_label': {'ur': 'زیر منظوری', 'en': 'Awaiting approval'},
+    'payments_approved_label': {'ur': 'منظور شدہ', 'en': 'Approved'},
+    'payments_search_hint': {'ur': 'انوائس نمبر یا گاہک کا نام لکھیں...', 'en': 'Search invoice number or customer...'},
+    'payments_no_outstanding': {'ur': 'کوئی واجب الادا انوائس نہیں', 'en': 'No outstanding invoices'},
+    'payments_no_history': {'ur': 'ابھی کوئی ادائیگی درج نہیں', 'en': 'No payments recorded yet'},
+    'payments_receive_button': {'ur': 'ادائیگی وصول کریں', 'en': 'Receive Payment'},
+    'payments_fully_submitted': {
+      'ur': 'پوری رقم منظوری کے لیے جمع ہو چکی',
+      'en': 'Full balance already submitted for approval',
+    },
+    'payments_invoice_total': {'ur': 'کل', 'en': 'Total'},
+    'payments_paid': {'ur': 'ادا شدہ', 'en': 'Paid'},
+    'payments_due': {'ur': 'باقی', 'en': 'Due'},
+    'payments_pending_short': {'ur': 'زیر منظوری', 'en': 'Pending'},
+    'payments_can_collect': {'ur': 'وصول کی جا سکتی ہے', 'en': 'Can collect'},
+    'payments_status_pending': {'ur': 'زیر منظوری', 'en': 'Pending'},
+    'payments_status_approved': {'ur': 'منظور', 'en': 'Approved'},
+    'payments_status_rejected': {'ur': 'مسترد', 'en': 'Rejected'},
+    'add_payment_title': {'ur': 'ادائیگی وصول کریں', 'en': 'Receive Payment'},
+    'add_payment_amount_label': {'ur': 'وصول شدہ رقم', 'en': 'Amount received'},
+    'add_payment_max_hint': {'ur': 'زیادہ سے زیادہ', 'en': 'Maximum'},
+    'add_payment_full_balance': {'ur': 'پوری رقم', 'en': 'Full balance'},
+    'add_payment_over_error': {
+      'ur': 'اس انوائس پر {max} سے زیادہ وصول نہیں کیا جا سکتا۔',
+      'en': 'You cannot collect more than {max} on this invoice.',
+    },
+    'add_payment_over_pending_note': {
+      'ur': 'باقی رقم میں سے {pending} پہلے ہی ایڈمن کی منظوری کے انتظار میں ہے۔',
+      'en': '{pending} of the balance is already waiting for admin approval.',
+    },
+    'add_payment_zero_error': {'ur': 'صفر سے زیادہ رقم درج کریں۔', 'en': 'Enter an amount greater than zero.'},
+    'add_payment_approval_note': {
+      'ur': 'یہ ادائیگی ایڈمن کی منظوری کے بعد ہی حساب میں شامل ہوگی۔',
+      'en': 'This payment is counted only after admin approves it.',
+    },
+    'add_payment_notes_label': {'ur': 'نوٹ (اختیاری)', 'en': 'Note (optional)'},
+    'add_payment_submit': {'ur': 'ادائیگی جمع کریں', 'en': 'Submit Payment'},
+    'add_payment_success': {'ur': 'ادائیگی منظوری کے لیے بھیج دی گئی', 'en': 'Payment submitted for admin approval'},
+    'sales_history_add_payment': {'ur': 'ادائیگی', 'en': 'Payment'},
+
+    // ============ INVOICE PDF ============
+    'invoice_pdf_button': {'ur': 'PDF انوائس', 'en': 'Invoice PDF'},
+    'invoice_preview_title': {'ur': 'انوائس', 'en': 'Invoice'},
+    'invoice_share': {'ur': 'شیئر', 'en': 'Share'},
+    'invoice_save': {'ur': 'محفوظ کریں', 'en': 'Save'},
+    'invoice_print': {'ur': 'پرنٹ', 'en': 'Print'},
+    'invoice_saved': {'ur': 'PDF محفوظ ہو گئی', 'en': 'PDF saved'},
+    'invoice_save_failed': {'ur': 'PDF محفوظ نہیں ہو سکی', 'en': 'Could not save the PDF'},
+    'invoice_build_failed': {'ur': 'انوائس بنانے میں مسئلہ آیا', 'en': 'Could not create the invoice'},
+    'invoice_cancelled_note': {
+      'ur': 'یہ انوائس مسترد ہو چکی ہے، اس کی PDF نہیں بن سکتی۔',
+      'en': 'This invoice was rejected, so a PDF cannot be created.',
+    },
 
     // ============ SALES HISTORY ============
     'sales_history_no_sales': {'ur': 'کوئی فروخت نہیں ملی', 'en': 'No sales found'},
@@ -307,6 +398,33 @@ class AppStrings {
     'register_step_security': {'ur': 'سیکیورٹی', 'en': 'Security'},
     'register_image_change_hint': {'ur': 'تبدیل کرنے کے لیے دبائیں', 'en': 'Tap to change'},
     'register_image_upload_hint': {'ur': 'اپ لوڈ یا سکین کرنے کے لیے دبائیں', 'en': 'Tap to upload or scan'},
+
+    'register_error_dialog_title': {'ur': 'رجسٹریشن مکمل نہیں ہوئی', 'en': 'Registration could not be completed'},
+    'register_error_fix_hint': {'ur': 'براہ کرم درج ذیل مسئلہ درست کریں:', 'en': 'Please fix the following:'},
+    'register_may_have_succeeded': {
+      'ur': 'اگر آپ کا انٹرنیٹ سست تھا تو ممکن ہے آپ کی درخواست پہنچ چکی ہو۔ دوبارہ کوشش پر اگر "پہلے سے رجسٹرڈ" کا پیغام آئے تو ایڈمن سے رابطہ کریں۔',
+      'en': 'If your internet was slow, your application may already have been received. If retrying says the email or CNIC is already registered, please contact the admin.',
+    },
+    'register_email_taken': {
+      'ur': 'یہ ای میل پہلے سے رجسٹرڈ ہے۔ لاگ ان کریں یا ایڈمن سے رابطہ کریں۔',
+      'en': 'This email is already registered. Try logging in, or contact the admin.',
+    },
+    'register_cnic_taken': {
+      'ur': 'یہ شناختی کارڈ نمبر پہلے سے رجسٹرڈ ہے۔ ایڈمن سے رابطہ کریں۔',
+      'en': 'This CNIC is already registered. Please contact the admin.',
+    },
+    'register_uploading': {
+      'ur': 'دستاویزات اپ لوڈ ہو رہی ہیں، براہ کرم انتظار کریں...',
+      'en': 'Uploading your documents, please wait...',
+    },
+    'register_camera_denied': {
+      'ur': 'کیمرے کی اجازت نہیں ملی۔ فون کی سیٹنگز میں کیمرے کی اجازت دیں، یا گیلری سے تصویر منتخب کریں۔',
+      'en': 'Camera permission was denied. Allow camera access in your phone settings, or choose a photo from the gallery instead.',
+    },
+    'register_picker_failed': {
+      'ur': 'تصویر حاصل نہیں ہو سکی۔ دوبارہ کوشش کریں یا گیلری سے منتخب کریں۔',
+      'en': 'Could not get the photo. Please try again or choose one from the gallery.',
+    },
 
     // ============ LOGIN ============
     'login_title': {'ur': 'ایجنٹ لاگ ان', 'en': 'Agent Login'},

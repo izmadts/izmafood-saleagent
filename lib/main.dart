@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'navigation.dart';
 import 'services/fcm_service.dart';
@@ -13,6 +14,7 @@ import 'providers/commission_provider.dart';
 import 'providers/report_provider.dart';
 import 'providers/golden_club_provider.dart';
 import 'providers/notification_provider.dart';
+import 'providers/payment_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -26,6 +28,8 @@ import 'screens/reports_screen.dart';
 import 'screens/golden_club_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/notifications_screen.dart';
+import 'screens/payments_screen.dart';
+import 'screens/invoice_preview_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -51,11 +55,28 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ReportProvider()),
         ChangeNotifierProvider(create: (_) => GoldenClubProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => PaymentProvider()),
       ],
       child: MaterialApp(
         navigatorKey: navigatorKey,
         title: 'IZMA فروخت',
         debugShowCheckedModeBanner: false,
+        // Android 15+ makes every app draw edge-to-edge, i.e. UNDER the system
+        // navigation bar (Home/Back buttons or the gesture bar). Nothing in
+        // the app padded for that, so the last thing on every screen - the
+        // Save Sale / Submit Payment buttons, the last list row - ended up
+        // half-hidden behind the system buttons and couldn't be scrolled
+        // clear. Reserving the bottom inset once, here, fixes every screen
+        // and every dialog/sheet at the same time.
+        builder: (context, child) => ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: SafeArea(
+            top: false,
+            left: false,
+            right: false,
+            child: child ?? const SizedBox.shrink(),
+          ),
+        ),
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
             seedColor: Colors.blue,
@@ -63,11 +84,31 @@ class MyApp extends StatelessWidget {
           ),
           useMaterial3: true,
           fontFamily: 'Roboto',
+          // Everything drawn on the blue app bar is set explicitly. Left to
+          // the Material 3 defaults, tab labels inside the bar came out
+          // dark-blue-on-blue (nearly invisible on Reports / Golden Club /
+          // Payments) and the bar re-tinted itself when a list scrolled
+          // under it.
           appBarTheme: AppBarTheme(
             elevation: 0,
+            scrolledUnderElevation: 0,
+            surfaceTintColor: Colors.transparent,
             centerTitle: false,
             backgroundColor: Colors.blue.shade700,
             foregroundColor: Colors.white,
+            iconTheme: const IconThemeData(color: Colors.white, size: 26),
+            actionsIconTheme: const IconThemeData(color: Colors.white, size: 26),
+            titleTextStyle: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600),
+            systemOverlayStyle: SystemUiOverlayStyle.light,
+          ),
+          tabBarTheme: const TabBarThemeData(
+            labelColor: Colors.white,
+            unselectedLabelColor: Color(0xCCFFFFFF),
+            labelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+            unselectedLabelStyle: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+            indicatorColor: Colors.white,
+            indicatorSize: TabBarIndicatorSize.tab,
+            dividerColor: Colors.transparent,
           ),
           elevatedButtonTheme: ElevatedButtonThemeData(
             style: ElevatedButton.styleFrom(
@@ -98,6 +139,11 @@ class MyApp extends StatelessWidget {
           '/golden-club': (context) => const GoldenClubScreen(),
           '/profile': (context) => const ProfileScreen(),
           '/notifications': (context) => const NotificationsScreen(),
+          '/payments': (context) => const PaymentsScreen(),
+          '/invoice': (context) {
+            final saleId = ModalRoute.of(context)?.settings.arguments as int;
+            return InvoicePreviewScreen(saleId: saleId);
+          },
         },
       ),
     );

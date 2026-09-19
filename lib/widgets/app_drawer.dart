@@ -20,6 +20,7 @@ class AppDrawer extends StatelessWidget {
       _DrawerItem('/home', loc.t('drawer_dashboard'), Icons.dashboard),
       _DrawerItem('/create-sale', loc.t('drawer_new_sale'), Icons.add_shopping_cart),
       _DrawerItem('/sales', loc.t('drawer_sales_history'), Icons.history),
+      _DrawerItem('/payments', loc.t('drawer_payments'), Icons.account_balance_wallet),
       _DrawerItem('/customers', loc.t('drawer_customers'), Icons.people),
       _DrawerItem('/products', loc.t('drawer_products'), Icons.inventory_2),
       _DrawerItem('/commissions', loc.t('drawer_commissions'), Icons.payments),
@@ -29,12 +30,16 @@ class AppDrawer extends StatelessWidget {
     ];
 
     return Drawer(
+      // top: false - the blue header below runs under the status bar itself.
+      // With a SafeArea on top, the strip behind the (white) clock/battery
+      // icons was the drawer's near-white surface, so they vanished.
       child: SafeArea(
+        top: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Container(
-              padding: const EdgeInsets.all(20),
+              padding: EdgeInsets.fromLTRB(20, 20 + MediaQuery.paddingOf(context).top, 20, 20),
               color: Colors.blue.shade700,
               child: Row(
                 children: [
@@ -84,12 +89,33 @@ class AppDrawer extends StatelessWidget {
                     selected: selected,
                     selectedTileColor: Colors.blue.shade50,
                     onTap: () {
-                      Navigator.pop(context);
-                      if (!selected) {
-                        if (item.route == '/create-sale') {
-                          context.read<SaleProvider>().startNewSale();
-                        }
-                        Navigator.of(context).pushNamed(item.route);
+                      // Grab everything needed BEFORE closing the drawer -
+                      // popping it disposes this context.
+                      final nav = Navigator.of(context);
+                      final saleProvider = context.read<SaleProvider>();
+                      nav.pop();
+                      if (selected) return;
+
+                      if (item.route == '/home') {
+                        // Back to the dashboard (the root) - don't stack
+                        // another copy on top.
+                        nav.popUntil((route) => route.isFirst);
+                        return;
+                      }
+                      if (item.route == '/create-sale') {
+                        // An action rather than a section: keep the current
+                        // screen underneath so Back returns to it.
+                        saleProvider.startNewSale();
+                        nav.pushNamed(item.route);
+                        return;
+                      }
+                      // Switching between sections replaces the current one
+                      // instead of piling screens up (every menu tap used to
+                      // push a new page, so Back had to unwind them all).
+                      if (currentRoute == '/home') {
+                        nav.pushNamed(item.route);
+                      } else {
+                        nav.pushReplacementNamed(item.route);
                       }
                     },
                   );

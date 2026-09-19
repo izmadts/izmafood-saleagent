@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../providers/sale_provider.dart';
 import '../providers/customer_provider.dart';
@@ -49,6 +50,78 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
     _amountReceivedController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  // Money/quantity inputs: digits and a single decimal point only, at most two
+  // (money) or three (quantity) decimals. Stops "1,000", "-5" and "1.2.3"
+  // from silently parsing to 0 and producing a wrong invoice.
+  static final _moneyFormatter = FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'));
+  static final _quantityFormatter = FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,3}'));
+
+  String? _amountErrorText(SaleProvider saleProvider, LocaleProvider loc) {
+    final total = formatMoney(saleProvider.estimatedTotal);
+    switch (saleProvider.amountReceivedProblem) {
+      case 'over':
+        return loc.t('create_sale_amount_over_error').replaceAll('{total}', total);
+      case 'cash_full':
+        return loc.t('create_sale_cash_must_be_full').replaceAll('{total}', total);
+      default:
+        return null;
+    }
+  }
+
+  String _amountHelperText(SaleProvider saleProvider, LocaleProvider loc) {
+    final received = saleProvider.amountReceived;
+    final total = saleProvider.estimatedTotal;
+    // A valid partial payment on a credit sale: tell the agent exactly what
+    // stays owed, so it's never a surprise later.
+    if (saleProvider.paymentTerm == 'credit' && received > 0 && saleProvider.amountReceivedProblem == null && total > received) {
+      return loc.t('create_sale_remaining_on_credit').replaceAll('{due}', formatMoney(total - received));
+    }
+    return loc.t('create_sale_amount_received_helper');
+  }
+
+  /// The first thing wrong with the sale as entered, phrased for an alert
+  /// dialog - or null if it can be submitted. Runs before anything is sent.
+  String? _blockingProblem(SaleProvider saleProvider, LocaleProvider loc) {
+    if (saleProvider.selectedCustomerId == null) return loc.t('create_sale_select_customer_error');
+    if (saleProvider.saleItems.isEmpty) return loc.t('create_sale_add_product_error');
+
+    switch (saleProvider.discountProblem) {
+      case 'percentage':
+        return loc.t('create_sale_percentage_max');
+      case 'amount':
+        return loc.t('create_sale_discount_too_big');
+    }
+    if (saleProvider.estimatedTotal <= 0) return loc.t('create_sale_total_zero');
+
+    final total = formatMoney(saleProvider.estimatedTotal);
+    switch (saleProvider.amountReceivedProblem) {
+      case 'over':
+        return loc.t('create_sale_amount_over_error').replaceAll('{total}', total);
+      case 'cash_full':
+        return loc.t('create_sale_cash_must_be_full').replaceAll('{total}', total);
+    }
+    return null;
+  }
+
+  Future<void> _showProblemDialog(String message, LocaleProvider loc) {
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        icon: Icon(Icons.warning_amber_rounded, color: Colors.red.shade700, size: 44),
+        title: Text(loc.t('create_sale_alert_title'), textAlign: TextAlign.center),
+        content: Text(message, textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, height: 1.4)),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red.shade700),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(loc.t('common_ok')),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickDate(SaleProvider saleProvider) async {
@@ -211,9 +284,17 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                           child: TextField(
                             controller: _amountReceivedController,
                             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                            inputFormatters: [_moneyFormatter],
                             decoration: InputDecoration(
                               labelText: loc.t('create_sale_amount_received_label'),
-                              helperText: loc.t('create_sale_amount_received_helper'),
+                              prefixText: 'Rs. ',
+                              // Shown live, the moment the amount is wrong -
+                              // and re-evaluated whenever items/discount/tax
+                              // change the invoice total underneath it.
+                              errorText: _amountErrorText(saleProvider, loc),
+                              errorMaxLines: 4,
+                              helperText: _amountHelperText(saleProvider, loc),
+                              helperMaxLines: 5,
                               border: const OutlineInputBorder(),
                             ),
                             onChanged: (v) => saleProvider.setAmountReceived(double.tryParse(v) ?? 0),
@@ -224,8 +305,8 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                           padding: const EdgeInsets.only(top: 4),
                           child: OutlinedButton(
                             onPressed: () {
-                              final total = saleProvider.estimatedTotal;
-                              _amountReceivedController.text = total.toString();
+                              final total = saleProvider.fullAmount;
+                              _amountReceivedController.text = plainAmount(total);
                               saleProvider.setAmountReceived(total);
                             },
                             child: Text(loc.t('create_sale_full_amount')),
@@ -269,7 +350,8 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                           child: ListTile(
                             title: Text(item.productName),
                             subtitle: Text(
-                              '${loc.t('create_sale_quantity_label')}: ${item.quantity} × ${formatCurrency(item.unitPrice)} = ${formatCurrency(item.computedTotal)}',
+                              '${loc.t('create_sale_quantity_label')}: ${plainAmount(item.quantity)}${item.unit == null ? '' : ' ${item.unit}'} × ${formatMoney(item.unitPrice)} = ${formatMoney(item.computedTotal)}'
+                              '${item.munRate == null ? '' : '\n${loc.t('sale_detail_mun_rate')}: ${formatMoney(item.munRate!)}'}',
                             ),
                             trailing: IconButton(
                               icon: const Icon(Icons.delete, color: Colors.red),
@@ -288,7 +370,15 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                         child: TextField(
                           controller: _discountController,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                          decoration: InputDecoration(labelText: loc.t('create_sale_discount_label'), border: const OutlineInputBorder()),
+                          inputFormatters: [_moneyFormatter],
+                          decoration: InputDecoration(
+                            labelText: loc.t('create_sale_discount_label'),
+                            border: const OutlineInputBorder(),
+                            errorText: saleProvider.discountProblem == null
+                                ? null
+                                : loc.t(saleProvider.discountProblem == 'percentage' ? 'create_sale_percentage_max' : 'create_sale_discount_too_big'),
+                            errorMaxLines: 3,
+                          ),
                           onChanged: (v) => saleProvider.setDiscount(double.tryParse(v) ?? 0),
                         ),
                       ),
@@ -315,6 +405,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                         child: TextField(
                           controller: _taxController,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [_moneyFormatter],
                           decoration: InputDecoration(labelText: loc.t('create_sale_tax_label'), border: const OutlineInputBorder()),
                           onChanged: (v) => saleProvider.setTax(double.tryParse(v) ?? 0),
                         ),
@@ -324,6 +415,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                         child: TextField(
                           controller: _shippingController,
                           keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [_moneyFormatter],
                           decoration: InputDecoration(labelText: loc.t('create_sale_shipping_label'), border: const OutlineInputBorder()),
                           onChanged: (v) => saleProvider.setShippingCost(double.tryParse(v) ?? 0),
                         ),
@@ -371,6 +463,11 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                       onPressed: saleProvider.isSubmitting
                           ? null
                           : () async {
+                              final problem = _blockingProblem(saleProvider, loc);
+                              if (problem != null) {
+                                await _showProblemDialog(problem, loc);
+                                return;
+                              }
                               final success = await saleProvider.submitSale();
                               if (!context.mounted) return;
                               if (success) {
@@ -436,7 +533,7 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                   if (picked != null) {
                     setDialogState(() {
                       selectedProduct = picked;
-                      priceController.text = picked.effectivePrice.toString();
+                      priceController.text = plainAmount(picked.effectivePrice);
                       dialogError = null;
                     });
                     // Restore the unfiltered list for next time this
@@ -472,12 +569,14 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
               TextField(
                 controller: quantityController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [_quantityFormatter],
                 decoration: InputDecoration(labelText: loc.t('create_sale_quantity_label'), border: const OutlineInputBorder()),
               ),
               const SizedBox(height: 16),
               TextField(
                 controller: priceController,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [_moneyFormatter],
                 decoration: InputDecoration(labelText: loc.t('create_sale_unit_price_label'), border: const OutlineInputBorder()),
               ),
               if (dialogError != null) ...[
@@ -500,10 +599,17 @@ class _CreateSaleScreenState extends State<CreateSaleScreen> {
                   setDialogState(() => dialogError = loc.t('create_sale_valid_quantity_error'));
                   return;
                 }
+                // A blank/zero price used to slip through and put a free line
+                // on the invoice - always a typo in practice.
+                if (price <= 0) {
+                  setDialogState(() => dialogError = loc.t('create_sale_valid_price_error'));
+                  return;
+                }
 
                 saleProvider.addSaleItem(SaleItem(
                   productId: selectedProduct!.id,
                   productName: selectedProduct!.name,
+                  unit: selectedProduct!.unit,
                   quantity: quantity,
                   unitPrice: price,
                 ));
