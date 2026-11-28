@@ -62,3 +62,15 @@ app.*.map.json
 **/ephemeral/
 **/Flutter/Generated.xcconfig
 **/Flutter/flutter_export_environment.sh
+
+# Release binaries — not for the repo
+/releases/
+*.apk
+*.aab
+*.ipa
+
+# Firebase / secrets — keep local only
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+.env
+.env.*
