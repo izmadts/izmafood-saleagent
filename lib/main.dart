@@ -15,6 +15,7 @@ import 'providers/report_provider.dart';
 import 'providers/golden_club_provider.dart';
 import 'providers/notification_provider.dart';
 import 'providers/payment_provider.dart';
+import 'providers/task_provider.dart';
 import 'screens/login_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/dashboard_screen.dart';
@@ -30,6 +31,7 @@ import 'screens/profile_screen.dart';
 import 'screens/notifications_screen.dart';
 import 'screens/payments_screen.dart';
 import 'screens/invoice_preview_screen.dart';
+import 'screens/tasks_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +58,7 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => GoldenClubProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
         ChangeNotifierProvider(create: (_) => PaymentProvider()),
+        ChangeNotifierProvider(create: (_) => TaskProvider()),
       ],
       child: MaterialApp(
         navigatorKey: navigatorKey,
@@ -140,6 +143,10 @@ class MyApp extends StatelessWidget {
           '/profile': (context) => const ProfileScreen(),
           '/notifications': (context) => const NotificationsScreen(),
           '/payments': (context) => const PaymentsScreen(),
+          '/tasks': (context) {
+            final tab = ModalRoute.of(context)?.settings.arguments;
+            return TasksScreen(initialTab: tab is int ? tab : 0);
+          },
           '/invoice': (context) {
             final saleId = ModalRoute.of(context)?.settings.arguments as int;
             return InvoicePreviewScreen(saleId: saleId);

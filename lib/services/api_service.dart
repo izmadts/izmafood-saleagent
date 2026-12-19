@@ -15,6 +15,7 @@ import '../models/paginated.dart';
 import '../models/product_model.dart';
 import '../models/report_model.dart';
 import '../models/sale_model.dart';
+import '../models/task_model.dart';
 import '../utils/parsing.dart';
 import 'api_client.dart';
 
@@ -144,6 +145,38 @@ class ApiService {
     return Dashboard.fromJson(res.mapData);
   }
 
+  // ============ TASKS ("Aaj ka Kaam") ============
+
+  Future<TaskList> getTasks() async {
+    final res = await _client.get('/tasks');
+    return TaskList.fromJson(res.mapData);
+  }
+
+  /// The agent's answer on one customer: outcome 'promised' (with
+  /// [followUpDate] yyyy-mm-dd and optional [followUpTime] HH:mm),
+  /// 'shop_closed', 'refused' (needs [reason]) or 'other' (needs [note]).
+  Future<TaskSummary> respondTask(
+    int customerId, {
+    required String kind,
+    required String outcome,
+    String? followUpDate,
+    String? followUpTime,
+    double? promisedAmount,
+    String? reason,
+    String? note,
+  }) async {
+    final res = await _client.post('/tasks/$customerId/respond', body: {
+      'kind': kind,
+      'outcome': outcome,
+      'follow_up_date': ?followUpDate,
+      'follow_up_time': ?followUpTime,
+      'promised_amount': ?promisedAmount,
+      if (reason != null && reason.isNotEmpty) 'reason': reason,
+      if (note != null && note.isNotEmpty) 'note': note,
+    });
+    return TaskSummary.fromJson(res.mapData['summary'] as Map<String, dynamic>?);
+  }
+
   // ============ CUSTOMERS ============
 
   Future<Paginated<Customer>> getCustomers({int page = 1, String search = ''}) async {
@@ -203,8 +236,10 @@ class ApiService {
     String? toDate,
     String? search,
     bool hasDueOnly = false,
+    int? customerId,
   }) async {
     final res = await _client.get('/sales', query: {
+      'customer_id': ?customerId,
       'page': page,
       'status': ?status,
       'from_date': ?fromDate,

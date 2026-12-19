@@ -10,6 +10,8 @@ import '../widgets/dashboard_card.dart';
 import '../widgets/simple_bar_chart.dart';
 import '../widgets/state_views.dart';
 import '../providers/locale_provider.dart';
+import '../providers/task_provider.dart';
+import '../widgets/task_reminder.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -24,7 +26,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<DashboardProvider>().getDashboard();
+      _loadTasks();
     });
+  }
+
+  /// Loads "Aaj ka Kaam" and, once per day, pops up what was left over
+  /// (broken promises / customers still waiting).
+  Future<void> _loadTasks() async {
+    final tasks = context.read<TaskProvider>();
+    await tasks.load();
+    if (!mounted) return;
+    await maybeShowDailyTaskPopup(context, tasks);
   }
 
   @override
@@ -48,7 +60,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       drawer: const AppDrawer(currentRoute: '/home'),
       body: RefreshIndicator(
-        onRefresh: () => dashboardProvider.refresh(),
+        onRefresh: () async {
+          context.read<TaskProvider>().load();
+          await dashboardProvider.refresh();
+        },
         child: dashboardProvider.isLoading && dashboard == null
             ? const Center(child: CircularProgressIndicator())
             : dashboardProvider.error != null && dashboard == null
@@ -73,7 +88,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   color: Colors.black87,
                                 ),
                               ),
-                              const SizedBox(height: 24),
+                              const SizedBox(height: 16),
+                              const TodayTasksCard(),
+                              const SizedBox(height: 16),
 
                               // KPI Cards
                               GridView.count(

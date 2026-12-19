@@ -18,6 +18,7 @@ class AppDrawer extends StatelessWidget {
 
     final items = <_DrawerItem>[
       _DrawerItem('/home', loc.t('drawer_dashboard'), Icons.dashboard),
+      _DrawerItem('/tasks', loc.t('drawer_tasks'), Icons.checklist),
       _DrawerItem('/create-sale', loc.t('drawer_new_sale'), Icons.add_shopping_cart),
       _DrawerItem('/sales', loc.t('drawer_sales_history'), Icons.history),
       _DrawerItem('/payments', loc.t('drawer_payments'), Icons.account_balance_wallet),

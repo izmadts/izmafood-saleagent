@@ -121,7 +121,11 @@ class FcmService {
     final nav = navigatorKey.currentState;
     if (nav == null) return;
 
-    if (saleId != null) {
+    final type = data['type']?.toString() ?? '';
+    if (type.startsWith('task_')) {
+      // "Aaj ka Kaam" reminders: promises open on the promises tab.
+      nav.pushNamed('/tasks', arguments: type == 'task_promise' ? 2 : 0);
+    } else if (saleId != null) {
       nav.pushNamed('/sale-detail', arguments: saleId);
     } else {
       nav.pushNamed('/home');
