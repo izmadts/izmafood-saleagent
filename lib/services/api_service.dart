@@ -177,6 +177,12 @@ class ApiService {
     return TaskSummary.fromJson(res.mapData['summary'] as Map<String, dynamic>?);
   }
 
+  /// Asks admin to stop (deactivate) a customer. Nothing changes until an
+  /// admin approves it in WSERP.
+  Future<void> requestCustomerStop(int customerId, {required String reason, required String note}) async {
+    await _client.post('/tasks/$customerId/stop-request', body: {'reason': reason, 'note': note});
+  }
+
   // ============ CUSTOMERS ============
 
   Future<Paginated<Customer>> getCustomers({int page = 1, String search = ''}) async {

@@ -68,6 +68,13 @@ class TaskProvider extends ChangeNotifier {
     await load();
   }
 
+  /// Sends a stop request for admin approval and reloads the list (the
+  /// customer leaves the order tab while it waits).
+  Future<void> requestStop(int customerId, {required String reason, required String note}) async {
+    await _apiService.requestCustomerStop(customerId, reason: reason, note: note);
+    await load();
+  }
+
   void clear() {
     _tasks = null;
     _error = null;

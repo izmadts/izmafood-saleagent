@@ -88,6 +88,7 @@ class _TasksScreenState extends State<TasksScreen> {
                             style: TextStyle(color: Colors.green.shade800, fontWeight: FontWeight.w600),
                           ),
                         ),
+                      if ((tasks?.stopRequests ?? const []).isNotEmpty) _StopRequestsStrip(requests: tasks!.stopRequests),
                       Expanded(
                         child: TabBarView(
                           children: [
@@ -100,6 +101,95 @@ class _TasksScreenState extends State<TasksScreen> {
                     ],
                   ),
       ),
+    );
+  }
+}
+
+/// One line with the agent's stop requests (pending + decided in the last 14
+/// days); tap for the list with admin's notes.
+class _StopRequestsStrip extends StatelessWidget {
+  final List<StopRequest> requests;
+  const _StopRequestsStrip({required this.requests});
+
+  @override
+  Widget build(BuildContext context) {
+    final loc = context.watch<LocaleProvider>();
+    int count(String s) => requests.where((r) => r.status == s).length;
+    return Material(
+      color: Colors.orange.shade50,
+      child: InkWell(
+        onTap: () => _showList(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Icon(Icons.person_off, size: 18, color: Colors.orange.shade800),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  loc
+                      .t('stop_requests_strip')
+                      .replaceAll('{p}', '${count('pending')}')
+                      .replaceAll('{a}', '${count('approved')}')
+                      .replaceAll('{r}', '${count('rejected')}'),
+                  style: TextStyle(color: Colors.orange.shade900, fontWeight: FontWeight.w600),
+                ),
+              ),
+              Icon(Icons.chevron_right, color: Colors.orange.shade800),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showList(BuildContext context) {
+    final loc = context.read<LocaleProvider>();
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(loc.t('stop_requests_title'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            ),
+            for (final r in requests)
+              ListTile(
+                title: Text(r.customerName),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${loc.t('stop_reason_${r.reason}')} - ${r.note}'),
+                    if (r.reviewNote != null)
+                      Text('${loc.t('stop_admin_note')}: ${r.reviewNote}', style: TextStyle(color: Colors.blue.shade800)),
+                    Text(formatDate(r.createdAt?.toIso8601String()), style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                  ],
+                ),
+                isThreeLine: true,
+                trailing: _statusChip(loc, r.status),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statusChip(LocaleProvider loc, String status) {
+    final color = switch (status) {
+      'approved' => Colors.green,
+      'rejected' => Colors.red,
+      _ => Colors.orange,
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: color.shade50, borderRadius: BorderRadius.circular(12)),
+      child: Text(loc.t('stop_status_$status'), style: TextStyle(color: color.shade800, fontSize: 12, fontWeight: FontWeight.bold)),
     );
   }
 }
@@ -169,6 +259,9 @@ class _TaskCard extends StatelessWidget {
     } else {
       lines.add(_line(Icons.shopping_bag, loc.t('tasks_no_order_days').replaceAll('{n}', '${item.daysSinceOrder}'), Colors.orange.shade800, bold: true));
       lines.add(_line(Icons.repeat, loc.t('tasks_usual_gap').replaceAll('{n}', '${item.expectedGap}'), Colors.grey.shade700));
+    }
+    if (c.stopPending) {
+      lines.add(_line(Icons.person_off, loc.t('stop_pending_line'), Colors.orange.shade800, bold: true));
     }
     if (item.putOffCount >= 2) {
       lines.add(_line(Icons.warning_amber, loc.t('tasks_put_off').replaceAll('{n}', '${item.putOffCount}'), Colors.deepOrange));
@@ -519,18 +612,24 @@ class _LaterSheetState extends State<_LaterSheet> {
 
 const _reasons = ['has_stock', 'competitor', 'rates', 'quality', 'no_money', 'owner_away', 'other'];
 
+/// Reasons for asking admin to stop a customer (server: CustomerStopRequest::REASONS).
+const _stopReasons = ['closed_permanently', 'moved', 'competitor', 'bad_payer', 'not_interested', 'other'];
+
 Future<void> showNotDoneSheet(BuildContext context, TaskItem item) async {
   final loc = context.read<LocaleProvider>();
   final messenger = ScaffoldMessenger.of(context);
-  final saved = await showModalBottomSheet<bool>(
+  final result = await showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (_) => _NotDoneSheet(item: item),
   );
-  if (saved == true) {
-    messenger.showSnackBar(SnackBar(backgroundColor: Colors.green.shade700, content: Text(loc.t('customers_saved'))));
+  if (result != null) {
+    messenger.showSnackBar(SnackBar(
+      backgroundColor: Colors.green.shade700,
+      content: Text(loc.t(result == 'stop' ? 'stop_sent' : 'customers_saved')),
+    ));
   }
 }
 
@@ -555,13 +654,18 @@ class _NotDoneSheetState extends State<_NotDoneSheet> {
     super.dispose();
   }
 
+  /// "Stop this customer" is offered only while it is active and has no
+  /// request already waiting.
+  bool get _canStop => widget.item.customer.isActive && !widget.item.customer.stopPending;
+
   Future<void> _save() async {
     final loc = context.read<LocaleProvider>();
-    if (_outcome == 'refused' && _reason == null) {
+    final stop = _outcome == 'stop';
+    if ((_outcome == 'refused' || stop) && _reason == null) {
       setState(() => _error = loc.t('reason_required'));
       return;
     }
-    if (_outcome == 'other' && _note.text.trim().isEmpty) {
+    if ((_outcome == 'other' || stop) && _note.text.trim().length < 3) {
       setState(() => _error = loc.t('note_required'));
       return;
     }
@@ -570,14 +674,19 @@ class _NotDoneSheetState extends State<_NotDoneSheet> {
       _error = null;
     });
     try {
-      await context.read<TaskProvider>().respond(
-            widget.item.customer.id,
-            kind: widget.item.kind,
-            outcome: _outcome,
-            reason: _outcome == 'refused' ? _reason : null,
-            note: _note.text.trim(),
-          );
-      if (mounted) Navigator.pop(context, true);
+      final tasks = context.read<TaskProvider>();
+      if (stop) {
+        await tasks.requestStop(widget.item.customer.id, reason: _reason!, note: _note.text.trim());
+      } else {
+        await tasks.respond(
+          widget.item.customer.id,
+          kind: widget.item.kind,
+          outcome: _outcome,
+          reason: _outcome == 'refused' ? _reason : null,
+          note: _note.text.trim(),
+        );
+      }
+      if (mounted) Navigator.pop(context, stop ? 'stop' : 'saved');
     } on ApiException catch (e) {
       setState(() => _error = e.errors?.values.expand((v) => v).join('\n') ?? e.message);
     } catch (e) {
@@ -603,18 +712,46 @@ class _NotDoneSheetState extends State<_NotDoneSheet> {
             const SizedBox(height: 8),
             RadioGroup<String>(
               groupValue: _outcome,
-              onChanged: (v) => setState(() { _outcome = v ?? _outcome; _error = null; }),
+              // The two reason lists differ, so a reason picked for one does not carry over.
+              onChanged: (v) => setState(() {
+                if ((v == 'stop') != (_outcome == 'stop')) _reason = null;
+                _outcome = v ?? _outcome;
+                _error = null;
+              }),
               child: Column(
                 children: [
-                  for (final o in const ['shop_closed', 'refused', 'other'])
+                  for (final o in ['shop_closed', 'refused', 'other', if (_canStop) 'stop'])
                     RadioListTile<String>(
                       contentPadding: EdgeInsets.zero,
                       value: o,
-                      title: Text(loc.t('outcome_$o')),
+                      title: Text(loc.t('outcome_$o'), style: o == 'stop' ? TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.w600) : null),
                     ),
                 ],
               ),
             ),
+            if (_outcome == 'stop') ...[
+              Container(
+                padding: const EdgeInsets.all(10),
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(8)),
+                child: Text(loc.t('stop_info'), style: TextStyle(color: Colors.orange.shade900, fontSize: 13)),
+              ),
+              Text(loc.t('stop_reason_title'), style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final r in _stopReasons)
+                    ChoiceChip(
+                      label: Text(loc.t('stop_reason_$r')),
+                      selected: _reason == r,
+                      onSelected: (_) => setState(() { _reason = r; _error = null; }),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
             if (_outcome == 'refused') ...[
               Text(loc.t('reason_title'), style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
@@ -636,7 +773,11 @@ class _NotDoneSheetState extends State<_NotDoneSheet> {
               controller: _note,
               maxLines: 2,
               decoration: InputDecoration(
-                labelText: _outcome == 'other' ? loc.t('later_note').replaceAll(RegExp(r'\s*\(.*\)'), '') : loc.t('later_note'),
+                labelText: _outcome == 'stop'
+                    ? loc.t('stop_note_label')
+                    : _outcome == 'other'
+                        ? loc.t('later_note').replaceAll(RegExp(r'\s*\(.*\)'), '')
+                        : loc.t('later_note'),
                 border: const OutlineInputBorder(),
               ),
             ),

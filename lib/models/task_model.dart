@@ -10,6 +10,7 @@ class TaskSummary {
   final int answeredToday;
   final int doneToday;
   final int pendingTotal;
+  final int stopPending;
 
   const TaskSummary({
     this.recovery = 0,
@@ -19,6 +20,7 @@ class TaskSummary {
     this.answeredToday = 0,
     this.doneToday = 0,
     this.pendingTotal = 0,
+    this.stopPending = 0,
   });
 
   factory TaskSummary.fromJson(Map<String, dynamic>? json) {
@@ -31,6 +33,7 @@ class TaskSummary {
       answeredToday: asInt(json['answered_today']),
       doneToday: asInt(json['done_today']),
       pendingTotal: asInt(json['pending_total']),
+      stopPending: asInt(json['stop_pending']),
     );
   }
 }
@@ -42,8 +45,12 @@ class TaskCustomer {
   final String? phone;
   final String? address;
   final String? city;
+  final bool isActive;
 
-  TaskCustomer({required this.id, required this.code, required this.name, this.phone, this.address, this.city});
+  /// A stop request for this customer is waiting for admin.
+  final bool stopPending;
+
+  TaskCustomer({required this.id, required this.code, required this.name, this.phone, this.address, this.city, this.isActive = true, this.stopPending = false});
 
   factory TaskCustomer.fromJson(Map<String, dynamic> json) => TaskCustomer(
         id: asInt(json['id']),
@@ -52,6 +59,8 @@ class TaskCustomer {
         phone: (json['phone']?.toString().trim().isEmpty ?? true) ? null : json['phone'].toString(),
         address: json['address']?.toString(),
         city: json['city']?.toString(),
+        isActive: json['is_active'] == null ? true : asBool(json['is_active']),
+        stopPending: asBool(json['stop_pending']),
       );
 
   String get place => [
@@ -140,11 +149,50 @@ class TaskItem {
       );
 }
 
+/// The agent's request to stop a customer (pending, or decided in the last
+/// 14 days) - admin approves or rejects it in WSERP.
+class StopRequest {
+  final int id;
+  final int customerId;
+  final String customerName;
+  final String reason;
+  final String note;
+  final String status; // pending | approved | rejected
+  final String? reviewNote;
+  final DateTime? createdAt;
+  final DateTime? reviewedAt;
+
+  StopRequest({
+    required this.id,
+    required this.customerId,
+    required this.customerName,
+    required this.reason,
+    required this.note,
+    required this.status,
+    this.reviewNote,
+    this.createdAt,
+    this.reviewedAt,
+  });
+
+  factory StopRequest.fromJson(Map<String, dynamic> json) => StopRequest(
+        id: asInt(json['id']),
+        customerId: asInt(json['customer_id']),
+        customerName: asString(json['customer_name']),
+        reason: asString(json['reason']),
+        note: asString(json['note']),
+        status: asString(json['status'], 'pending'),
+        reviewNote: (json['review_note']?.toString().trim().isEmpty ?? true) ? null : json['review_note'].toString(),
+        createdAt: json['created_at'] == null ? null : DateTime.tryParse(json['created_at'].toString())?.toLocal(),
+        reviewedAt: json['reviewed_at'] == null ? null : DateTime.tryParse(json['reviewed_at'].toString())?.toLocal(),
+      );
+}
+
 class TaskList {
   final TaskSummary summary;
   final List<TaskItem> recovery;
   final List<TaskItem> order;
   final List<TaskItem> promises;
+  final List<StopRequest> stopRequests;
   final int maxPostponeDays;
 
   TaskList({
@@ -152,6 +200,7 @@ class TaskList {
     this.recovery = const [],
     this.order = const [],
     this.promises = const [],
+    this.stopRequests = const [],
     this.maxPostponeDays = 7,
   });
 
@@ -164,6 +213,9 @@ class TaskList {
       recovery: list('recovery'),
       order: list('order'),
       promises: list('promises'),
+      stopRequests: (json['stop_requests'] as List? ?? const [])
+          .map((e) => StopRequest.fromJson(e as Map<String, dynamic>))
+          .toList(),
       maxPostponeDays: asInt(settings?['max_postpone_days'], 7),
     );
   }

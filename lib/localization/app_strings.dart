@@ -283,6 +283,12 @@ class AppStrings {
     'customer_form_credit_limit_label': {'ur': 'کریڈٹ لمٹ', 'en': 'Credit Limit'},
     'customer_form_credit_days_label': {'ur': 'کریڈٹ دن', 'en': 'Credit Days'},
     'customer_form_active_label': {'ur': 'فعال', 'en': 'Active'},
+    'customer_status_active': {'ur': 'فعال', 'en': 'Active'},
+    'customer_status_inactive': {'ur': 'بند (غیر فعال)', 'en': 'Stopped (inactive)'},
+    'customer_form_status_admin_only': {
+      'ur': 'صرف ایڈمن کسٹمر بند یا دوبارہ چالو کر سکتا ہے۔ بند کرنے کے لیے "آج کا کام" میں "نہیں ہوا" سے درخواست بھیجیں۔',
+      'en': 'Only admin can stop or restart a customer. To stop one, send a request from "Not done" in Today\'s Work.',
+    },
     'customer_form_add_customer_button': {'ur': 'کسٹمر شامل کریں', 'en': 'Add Customer'},
 
     // ============ DASHBOARD ============
@@ -487,6 +493,32 @@ class AppStrings {
     'reason_other': {'ur': 'دوسری وجہ', 'en': 'Other reason'},
     'reason_required': {'ur': 'وجہ چنیں', 'en': 'Please choose a reason'},
     'note_required': {'ur': 'نوٹ لکھنا ضروری ہے', 'en': 'Please write a note'},
+
+    // ---- Customer stop request (admin approves) ----
+    'outcome_stop': {'ur': 'کسٹمر بند کرنا ہے', 'en': 'Stop this customer'},
+    'stop_info': {
+      'ur': 'یہ درخواست ایڈمن کو جائے گی۔ منظوری تک کسٹمر آرڈر لسٹ سے ہٹ جائے گا۔ اگر پیسے باقی ہیں تو ریکوری جاری رہے گی۔',
+      'en': 'This goes to admin for approval. Until then the customer leaves the order list. Any money owed stays on recovery.',
+    },
+    'stop_reason_title': {'ur': 'بند کرنے کی وجہ', 'en': 'Why stop?'},
+    'stop_reason_closed_permanently': {'ur': 'دکان ہمیشہ کے لیے بند', 'en': 'Shop closed for good'},
+    'stop_reason_moved': {'ur': 'جگہ بدل لی', 'en': 'Moved elsewhere'},
+    'stop_reason_competitor': {'ur': 'کسی اور سے لیتا ہے', 'en': 'Buys from a competitor'},
+    'stop_reason_bad_payer': {'ur': 'پیسے نہیں دیتا', 'en': 'Does not pay'},
+    'stop_reason_not_interested': {'ur': 'دلچسپی نہیں', 'en': 'Not interested'},
+    'stop_reason_other': {'ur': 'دوسری وجہ', 'en': 'Other reason'},
+    'stop_note_label': {'ur': 'تفصیل (ضروری)', 'en': 'Details (required)'},
+    'stop_sent': {'ur': 'درخواست ایڈمن کو بھیج دی گئی', 'en': 'Request sent to admin'},
+    'stop_pending_line': {'ur': 'بند کرنے کی درخواست ایڈمن کے پاس ہے', 'en': 'Stop request waiting for admin'},
+    'stop_requests_title': {'ur': 'بند کرنے کی درخواستیں', 'en': 'Stop requests'},
+    'stop_requests_strip': {
+      'ur': 'بند کرنے کی درخواستیں: {p} زیرِ غور · {a} منظور · {r} نامنظور',
+      'en': 'Stop requests: {p} pending · {a} approved · {r} rejected',
+    },
+    'stop_status_pending': {'ur': 'زیرِ غور', 'en': 'Pending'},
+    'stop_status_approved': {'ur': 'منظور', 'en': 'Approved'},
+    'stop_status_rejected': {'ur': 'نامنظور', 'en': 'Rejected'},
+    'stop_admin_note': {'ur': 'ایڈمن', 'en': 'Admin'},
     'dash_tasks_line': {'ur': '{r} ریکوری · {o} آرڈر · {p} وعدے', 'en': '{r} recovery · {o} orders · {p} promises'},
     'dash_tasks_all_done': {'ur': 'آج کا سارا کام مکمل!', 'en': "All of today's work is done!"},
     'popup_title': {'ur': 'کام باقی ہے', 'en': 'Work pending'},

@@ -210,12 +210,23 @@ class _CustomerFormScreenState extends State<CustomerFormScreen> {
               maxLines: 2,
             ),
             const SizedBox(height: 12),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: Text(loc.t('customer_form_active_label')),
-              value: _isActive,
-              onChanged: (v) => setState(() => _isActive = v),
-            ),
+            // Once a customer exists only admin can stop/restart it (the
+            // agent asks via "Not done > Stop this customer" in Aaj ka Kaam);
+            // the server ignores is_active on edit.
+            if (_isEditing)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(_isActive ? Icons.check_circle : Icons.person_off, color: _isActive ? Colors.green : Colors.grey),
+                title: Text(loc.t(_isActive ? 'customer_status_active' : 'customer_status_inactive')),
+                subtitle: Text(loc.t('customer_form_status_admin_only')),
+              )
+            else
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(loc.t('customer_form_active_label')),
+                value: _isActive,
+                onChanged: (v) => setState(() => _isActive = v),
+              ),
             const SizedBox(height: 24),
             SizedBox(
               height: 52,
